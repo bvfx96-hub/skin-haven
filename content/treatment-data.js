@@ -46,13 +46,4 @@ module.exports = [
     faq: [['When should I consult for hair loss?', 'Early assessment can help identify treatable causes and set realistic expectations for regrowth or stabilisation.']],
     medicalSource: ['American Academy of Dermatology: Hair loss', 'https://www.aad.org/public/diseases/hair-loss'],
   },
-  {
-    slug: 'laser-hair-reduction-durg-bhilai',
-    name: 'Laser Hair Reduction',
-    image: 'laser-hair-reduction-durg-bhilai.jpg',
-    intro: 'Learn whether laser hair reduction may be suitable for your hair and skin type.',
-    sections: [['What to expect', 'Laser hair reduction is planned over multiple sessions because hair grows in cycles. Suitability, settings and expected results are discussed during consultation.']],
-    faq: [['Is laser hair reduction permanent?', 'It can provide long-term reduction, but results vary and maintenance sessions may be needed.']],
-    medicalSource: ['American Academy of Dermatology: Laser hair removal', 'https://www.aad.org/public/cosmetic/hair-removal/laser-hair-removal-faqs'],
-  },
 ];

@@ -13,6 +13,7 @@
   ],
   "routes": [
     { "src": "/", "dest": "/index.html" },
+    { "src": "/laser-hair-reduction-durg-bhilai/?", "status": 301, "headers": { "Location": "/laser-hair-removal-treatment-durg-bhilai" } },
     { "handle": "filesystem" },
     { "src": "/(.*)", "dest": "/server.js" }
   ]
