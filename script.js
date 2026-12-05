@@ -49,3 +49,10 @@ document.querySelectorAll('[data-page]').forEach(button => {
     pageNotice.showModal();
   });
 });
+document.addEventListener('click', event => {
+  if (typeof gtag !== 'function') return;
+  const link = event.target.closest('a[href^="tel:"], a[href*="wa.me"]');
+  if (!link) return;
+  const method = link.href.startsWith('tel:') ? 'call' : 'whatsapp';
+  gtag('event', 'generate_lead', {method, source: 'site_link'});
+});
