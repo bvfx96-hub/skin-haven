@@ -3,4 +3,27 @@ Allow: /
 Disallow: /admin.html
 Disallow: /api/
 
+# AI answer engines and assistants — explicitly allowed so Skin Haven
+# can be cited in ChatGPT, Google AI Overviews, Perplexity, Gemini, etc.
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
 Sitemap: https://www.skinhavenbhilai.com/sitemap.xml
