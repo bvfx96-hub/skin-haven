@@ -34,6 +34,16 @@ async function handle(req,res,url){try{
  const fs=require('node:fs'),path=require('node:path');const folder=path.join(__dirname,'assets','uploads');fs.mkdirSync(folder,{recursive:true});const filename=crypto.randomUUID()+'.png';fs.writeFileSync(path.join(folder,filename),bytes,{flag:'wx'});
  return send(res,201,{url:'/assets/uploads/'+filename});
  }
+ if(url==='/api/admin/upload-supabase'){
+ if(!supabase.configured())return send(res,400,{message:'Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_KEY.'});
+ const d=await body(req,7500000);
+ if(typeof d.data!=='string'||! /^[A-Za-z0-9+/]*={0,2}$/.test(d.data))return send(res,400,{message:'Invalid image'});
+ const bytes=Buffer.from(d.data,'base64');
+ if(bytes.length>5*1024*1024)return send(res,413,{message:'Maximum image size is 5 MB'});
+ if(bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||bytes.toString('ascii',12,16)!=='IHDR'||bytes.readUInt32BE(16)>4000||bytes.readUInt32BE(20)>4000)return send(res,400,{message:'Please upload a valid image'});
+ try{const filename=crypto.randomUUID()+'.png';const url=await supabase.uploadImage('uploads',filename,bytes,'image/png');return send(res,201,{url});}
+ catch(e){return send(res,502,{message:'Upload failed. '+(e&&e.message||'Please try again.')});}
+ }
  const d=await body(req);
  if(url==='/api/admin/appointment'){
  if(!['pending','confirmed','cancelled','completed'].includes(d.status))throw Error('Invalid status');
