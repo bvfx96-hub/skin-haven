@@ -1,7 +1,9 @@
-const store=require('./store'),crypto=require('node:crypto');
+const store=require('./store'),crypto=require('node:crypto'),supabase=require('./supabase');
+const blogTable=supabase.table('blog_posts'),productTable=supabase.table('products');
 const sessions=new Map(),limits=new Map();
 const send=(res,code,data)=>res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(data));
 const safeLink=s=>typeof s==='string'&&s.length<1000&&( /^\/(?!\/)/.test(s)||/^https:\/\//.test(s));
+const slugify=s=>String(s||'').toLowerCase().trim().replace(/[^a-z0-9\s-]/g,'').replace(/\s+/g,'-').replace(/-+/g,'-').slice(0,80)||crypto.randomUUID().slice(0,8);
 async function body(req,max=32000){let s='';for await(const c of req){s+=c;if(Buffer.byteLength(s)>max)throw Error('Request too large');}return JSON.parse(s);}
 async function handle(req,res,url){try{
  if(url==='/api/content'&&req.method==='GET'){const d=store.read();return send(res,200,{banner:d.banner,tips:d.tips.filter(t=>t.published)});}
@@ -16,7 +18,12 @@ async function handle(req,res,url){try{
  for(const [k,v]of sessions)if(v<Date.now())sessions.delete(k);
  if(!token||!sessions.has(token))return send(res,401,{message:'Please sign in'});
  if(url==='/api/admin/logout'&&req.method==='POST'){sessions.delete(token);res.setHeader('Set-Cookie','admin_session=; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=0');return send(res,200,{ok:true});}
- if(url==='/api/admin/data'&&req.method==='GET')return send(res,200,{...store.read(),emailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.APPOINTMENT_FROM)});
+ if(url==='/api/admin/data'&&req.method==='GET'){
+ const supabaseConfigured=supabase.configured();
+ let blogs=[],products=[];
+ if(supabaseConfigured){try{blogs=await blogTable.list()||[];}catch{}try{products=await productTable.list()||[];}catch{}}
+ return send(res,200,{...store.read(),emailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.APPOINTMENT_FROM),supabaseConfigured,blogs,products});
+ }
  if(req.method!=='POST')return send(res,405,{message:'Method not allowed'});
  if(url==='/api/admin/upload'){
  const d=await body(req,7500000);
@@ -38,7 +45,33 @@ async function handle(req,res,url){try{
  }else if(url==='/api/admin/tip'){
  if(typeof d.title!=='string'||!d.title.trim()||d.title.length>140||typeof d.description!=='string'||d.description.length>1200||!safeLink(d.url)||!safeLink(d.image))throw Error('Check title, description and image/article URLs');
  store.change(db=>{const tip={id:d.id||crypto.randomUUID(),title:d.title,description:d.description,image:d.image,url:d.url,published:!!d.published};const i=db.tips.findIndex(t=>t.id===tip.id);if(i<0)db.tips.push(tip);else db.tips[i]=tip;});
+ }else if(url==='/api/admin/blog'){
+ if(!supabase.configured())throw Error('Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_KEY.');
+ if(typeof d.title!=='string'||!d.title.trim()||d.title.length>140)throw Error('Check the title.');
+ if(d.excerpt&&(typeof d.excerpt!=='string'||d.excerpt.length>300))throw Error('Excerpt is too long.');
+ if(typeof d.content!=='string'||d.content.length>20000)throw Error('Check the content.');
+ if(d.image&&!safeLink(d.image))throw Error('Invalid image URL.');
+ const row={title:d.title.trim(),slug:slugify(d.slug||d.title),excerpt:d.excerpt||'',content:d.content,image:d.image||'',published:!!d.published,updated_at:new Date().toISOString()};
+ if(d.id)await blogTable.update(d.id,row);else await blogTable.insert(row);
+ }else if(url==='/api/admin/blog/delete'){
+ if(!supabase.configured())throw Error('Supabase is not configured yet.');
+ if(!d.id)throw Error('Missing id.');
+ await blogTable.remove(d.id);
+ }else if(url==='/api/admin/product'){
+ if(!supabase.configured())throw Error('Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_KEY.');
+ if(typeof d.name!=='string'||!d.name.trim()||d.name.length>140)throw Error('Check the product name.');
+ if(d.description&&(typeof d.description!=='string'||d.description.length>1200))throw Error('Description is too long.');
+ const price=Number(d.price);
+ if(!Number.isFinite(price)||price<0||price>10000000)throw Error('Check the price.');
+ if(d.image&&!safeLink(d.image))throw Error('Invalid image URL.');
+ if(d.offer_text&&(typeof d.offer_text!=='string'||d.offer_text.length>60))throw Error('Offer text is too long.');
+ const row={name:d.name.trim(),description:d.description||'',price,image:d.image||'',in_stock:d.in_stock!==false,offer_text:d.offer_text||'',updated_at:new Date().toISOString()};
+ if(d.id)await productTable.update(d.id,row);else await productTable.insert(row);
+ }else if(url==='/api/admin/product/delete'){
+ if(!supabase.configured())throw Error('Supabase is not configured yet.');
+ if(!d.id)throw Error('Missing id.');
+ await productTable.remove(d.id);
  }else return send(res,404,{message:'Not found'});
  return send(res,200,{ok:true});
- }catch(e){return send(res,400,{message:'Unable to save. Check the fields and try again.'});}}
+ }catch(e){return send(res,400,{message:e&&e.message&&e.message.length<200?e.message:'Unable to save. Check the fields and try again.'});}}
 module.exports={handle};

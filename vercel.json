@@ -9,7 +9,7 @@
     { "src": "robots.txt", "use": "@vercel/static" },
     { "src": "sitemap.xml", "use": "@vercel/static" },
     { "src": "assets/**", "use": "@vercel/static" },
-    { "src": "{about,admin,booking,card-scroll,conditions,language-switch,results,script,site-content,video-gallery}.js", "use": "@vercel/static" }
+    { "src": "{about,admin,blog,blog-post,booking,card-scroll,cart,conditions,language-switch,products,results,script,site-content,video-gallery}.js", "use": "@vercel/static" }
   ],
   "routes": [
     { "src": "/", "dest": "/index.html" },
