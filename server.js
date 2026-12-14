@@ -14,8 +14,10 @@ http.createServer((req, res) => {
   if (pathname === '/blog') pathname = '/blog.html';
   else if (/^\/blog\/[a-z0-9-]+$/.test(pathname)) pathname = '/blog-post.html';
   else if (pathname === '/products') pathname = '/products.html';
+  else if (pathname === '/terms-and-conditions') pathname = '/terms-and-conditions.html';
+  else if (pathname === '/privacy-policy') pathname = '/privacy-policy.html';
   if (pathname.startsWith('/private-data/') || pathname.startsWith('/content/') || /\/(store|admin-api|supabase|blog-api|product-api)\.js$/.test(pathname)) {res.writeHead(403).end();return;}
-  if (pathname.split('/').some(p=>p.startsWith('.')) || /(?:appointment-api|server|add-|update-|build-|apply-|check-)/.test(pathname) || !/\.(html|css|js|jpg|png|webp|mp4)$/.test(pathname) && pathname !== '/' && !pathname.endsWith('-durg-bhilai') && !pathname.endsWith('/')) { res.writeHead(403).end(); return; }
+  if (pathname.split('/').some(p=>p.startsWith('.')) || /(?:appointment-api|server|add-|update-|build-|apply-|check-)/.test(pathname) || !/\.(html|css|js|jpg|png|webp|mp4)$/.test(pathname) && pathname !== '/' && !pathname.endsWith('-durg-bhilai') && !/^\/dermatologist-in-[a-z-]+$/.test(pathname) && !pathname.endsWith('/')) { res.writeHead(403).end(); return; }
   let file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
