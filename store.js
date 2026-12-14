@@ -1,5 +1,6 @@
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const dir=process.env.DATA_DIR||path.join(__dirname,'private-data');fs.mkdirSync(dir,{recursive:true});
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os');
+let dir=process.env.DATA_DIR||path.join(__dirname,'private-data');
+try{fs.mkdirSync(dir,{recursive:true});fs.accessSync(dir,fs.constants.W_OK);}catch{dir=path.join(os.tmpdir(),'skin-haven-data');fs.mkdirSync(dir,{recursive:true});}
 const file=path.join(dir,'store.json');
 if(!fs.existsSync(file)){
  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
