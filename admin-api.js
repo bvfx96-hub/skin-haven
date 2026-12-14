@@ -8,17 +8,18 @@ const normalizeAppointment=a=>({id:a.id,type:a.type,name:a.name,phone:a.phone,em
 const sessions=new Map(),limits=new Map();
 const send=(res,code,data)=>res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(data));
 const safeLink=s=>typeof s==='string'&&s.length<1000&&( /^\/(?!\/)/.test(s)||/^https:\/\//.test(s));
+const isHttps=req=>req.headers['x-forwarded-proto']==='https'||Boolean(req.socket.encrypted);
 const slugify=s=>String(s||'').toLowerCase().trim().replace(/[^a-z0-9\s-]/g,'').replace(/\s+/g,'-').replace(/-+/g,'-').slice(0,80)||crypto.randomUUID().slice(0,8);
 async function body(req,max=32000){let s='';for await(const c of req){s+=c;if(Buffer.byteLength(s)>max)throw Error('Request too large');}return JSON.parse(s);}
 async function handle(req,res,url){try{
  if(url==='/api/content'&&req.method==='GET'){const [banner,tips]=await Promise.all([getBanner(),getTips(true)]);return send(res,200,{banner,tips});}
- if(req.method!=='GET' && (req.headers.origin && req.headers.origin!==`${req.socket.encrypted?'https':'http'}://${req.headers.host}`))return send(res,403,{message:'Origin rejected'});
+ if(req.method!=='GET' && (req.headers.origin && req.headers.origin!==`${isHttps(req)?'https':'http'}://${req.headers.host}`))return send(res,403,{message:'Origin rejected'});
  if(req.method!=='GET'&&!req.headers['content-type']?.startsWith('application/json'))return send(res,415,{message:'JSON required'});
  if(url==='/api/admin/login'&&req.method==='POST'){
  const ip=req.socket.remoteAddress,now=Date.now();for(const [k,v]of limits)if(now-v.time>900000)limits.delete(k);
  const l=limits.get(ip)||{time:now,count:0};limits.set(ip,l);if(++l.count>10)return send(res,429,{message:'Too many attempts. Try in 15 minutes.'});
  const d=await body(req);if(typeof d.password!=='string'||d.password.length>200||!store.verify(d.password))return send(res,401,{message:'Incorrect password'});
- const token=crypto.randomBytes(32).toString('hex');sessions.set(token,now+8*3600000);res.setHeader('Set-Cookie',`admin_session=${token}; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=28800${req.socket.encrypted?'; Secure':''}`);return send(res,200,{ok:true});}
+ const token=crypto.randomBytes(32).toString('hex');sessions.set(token,now+8*3600000);res.setHeader('Set-Cookie',`admin_session=${token}; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=28800${isHttps(req)?'; Secure':''}`);return send(res,200,{ok:true});}
  const token=req.headers.cookie?.match(/(?:^|;\s*)admin_session=([^;]+)/)?.[1];
  for(const [k,v]of sessions)if(v<Date.now())sessions.delete(k);
  if(!token||!sessions.has(token))return send(res,401,{message:'Please sign in'});
