@@ -9,6 +9,6 @@ if(!fs.existsSync(file)){
 const read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
 const change=fn=>{const db=read();const result=fn(db);fs.writeFileSync(file+'.tmp',JSON.stringify(db,null,2));fs.renameSync(file+'.tmp',file);return result;};
 const authFile=path.join(dir,'admin.json');
-if(!fs.existsSync(authFile)){const password=crypto.randomBytes(15).toString('base64url'),salt=crypto.randomBytes(16).toString('hex');fs.writeFileSync(authFile,JSON.stringify({salt,hash:crypto.scryptSync(password,salt,64).toString('hex')}));fs.writeFileSync(path.join(dir,'admin-login.txt'),'Skin Haven admin\nURL: http://localhost:3000/admin.html\nPassword: '+password+'\nKeep this file private.\n');}
-const verify=password=>{const a=JSON.parse(fs.readFileSync(authFile));return crypto.timingSafeEqual(crypto.scryptSync(password,a.salt,64),Buffer.from(a.hash,'hex'));};
+if(!process.env.ADMIN_PASSWORD&&!fs.existsSync(authFile)){const password=crypto.randomBytes(15).toString('base64url'),salt=crypto.randomBytes(16).toString('hex');fs.writeFileSync(authFile,JSON.stringify({salt,hash:crypto.scryptSync(password,salt,64).toString('hex')}));fs.writeFileSync(path.join(dir,'admin-login.txt'),'Skin Haven admin\nURL: http://localhost:3000/admin.html\nPassword: '+password+'\nKeep this file private.\n');}
+const verify=password=>{if(typeof password!=='string')return false;if(process.env.ADMIN_PASSWORD){const a=Buffer.from(password),b=Buffer.from(process.env.ADMIN_PASSWORD);return a.length===b.length&&crypto.timingSafeEqual(a,b);}const a=JSON.parse(fs.readFileSync(authFile));return crypto.timingSafeEqual(crypto.scryptSync(password,a.salt,64),Buffer.from(a.hash,'hex'));};
 module.exports={read,change,verify};
