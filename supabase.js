@@ -37,4 +37,7 @@ function uploadImage(bucket, filename, bytes, contentType) {
   return request('POST', `/storage/v1/object/${bucket}/${encodeURIComponent(filename)}`, bytes, { 'Content-Type': contentType, 'x-upsert': 'true' })
     .then(() => `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${filename}`);
 }
-module.exports = { table, uploadImage, configured };
+function upsert(name, row, onConflict = 'id') {
+  return request('POST', `/rest/v1/${name}?on_conflict=${encodeURIComponent(onConflict)}`, row, { Prefer: 'resolution=merge-duplicates,return=representation' });
+}
+module.exports = { table, uploadImage, upsert, configured };

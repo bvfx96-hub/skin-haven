@@ -1,12 +1,17 @@
 const store=require('./store'),crypto=require('node:crypto'),supabase=require('./supabase');
-const blogTable=supabase.table('blog_posts'),productTable=supabase.table('products');
+const blogTable=supabase.table('blog_posts'),productTable=supabase.table('products'),appointmentTable=supabase.table('appointments'),tipTable=supabase.table('tips'),settingsTable=supabase.table('site_settings');
+const defaultBanner={enabled:false,text:'',button:'Learn more',link:'',image:''};
+async function getBanner(){if(supabase.configured()){try{const rows=await settingsTable.list('select=value&key=eq.banner&limit=1');if(rows&&rows[0])return rows[0].value;}catch{}}return store.read().banner||defaultBanner;}
+async function getTips(onlyPublished){if(supabase.configured()){try{const rows=await tipTable.list(onlyPublished?'select=id,title,description,image,url&published=eq.true&order=created_at.desc':undefined);return rows||[];}catch{}}const tips=store.read().tips;return onlyPublished?tips.filter(t=>t.published):tips;}
+async function getAppointments(){if(supabase.configured()){try{return await appointmentTable.list()||[];}catch{}}return store.read().appointments;}
+const normalizeAppointment=a=>({id:a.id,type:a.type,name:a.name,phone:a.phone,email:a.email,date:a.date,time:a.time,message:a.message,status:a.status,notes:a.notes,emailStatus:a.email_status??a.emailStatus,createdAt:a.created_at??a.createdAt,updatedAt:a.updated_at??a.updatedAt});
 const sessions=new Map(),limits=new Map();
 const send=(res,code,data)=>res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(data));
 const safeLink=s=>typeof s==='string'&&s.length<1000&&( /^\/(?!\/)/.test(s)||/^https:\/\//.test(s));
 const slugify=s=>String(s||'').toLowerCase().trim().replace(/[^a-z0-9\s-]/g,'').replace(/\s+/g,'-').replace(/-+/g,'-').slice(0,80)||crypto.randomUUID().slice(0,8);
 async function body(req,max=32000){let s='';for await(const c of req){s+=c;if(Buffer.byteLength(s)>max)throw Error('Request too large');}return JSON.parse(s);}
 async function handle(req,res,url){try{
- if(url==='/api/content'&&req.method==='GET'){const d=store.read();return send(res,200,{banner:d.banner,tips:d.tips.filter(t=>t.published)});}
+ if(url==='/api/content'&&req.method==='GET'){const [banner,tips]=await Promise.all([getBanner(),getTips(true)]);return send(res,200,{banner,tips});}
  if(req.method!=='GET' && (req.headers.origin && req.headers.origin!==`${req.socket.encrypted?'https':'http'}://${req.headers.host}`))return send(res,403,{message:'Origin rejected'});
  if(req.method!=='GET'&&!req.headers['content-type']?.startsWith('application/json'))return send(res,415,{message:'JSON required'});
  if(url==='/api/admin/login'&&req.method==='POST'){
@@ -22,7 +27,8 @@ async function handle(req,res,url){try{
  const supabaseConfigured=supabase.configured();
  let blogs=[],products=[];
  if(supabaseConfigured){try{blogs=await blogTable.list()||[];}catch{}try{products=await productTable.list()||[];}catch{}}
- return send(res,200,{...store.read(),emailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.APPOINTMENT_FROM),supabaseConfigured,blogs,products});
+ const [appointments,tips,banner]=await Promise.all([getAppointments(),getTips(false),getBanner()]);
+ return send(res,200,{appointments:appointments.map(normalizeAppointment),tips,banner,emailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.APPOINTMENT_FROM),supabaseConfigured,blogs,products});
  }
  if(req.method!=='POST')return send(res,405,{message:'Method not allowed'});
  if(url==='/api/admin/upload'){
@@ -47,14 +53,24 @@ async function handle(req,res,url){try{
  const d=await body(req);
  if(url==='/api/admin/appointment'){
  if(!['pending','confirmed','cancelled','completed'].includes(d.status))throw Error('Invalid status');
- let found=false;store.change(db=>{const a=db.appointments.find(a=>a.id===d.id);if(a){a.status=d.status;a.notes=String(d.notes||'').slice(0,2000);a.updatedAt=new Date().toISOString();found=true;}});if(!found)return send(res,404,{message:'Appointment not found'});
+ const notes=String(d.notes||'').slice(0,2000);
+ if(supabase.configured()){
+ const rows=await appointmentTable.update(d.id,{status:d.status,notes,updated_at:new Date().toISOString()});
+ if(!rows||!rows.length)return send(res,404,{message:'Appointment not found'});
+ }else{
+ let found=false;store.change(db=>{const a=db.appointments.find(a=>a.id===d.id);if(a){a.status=d.status;a.notes=notes;a.updatedAt=new Date().toISOString();found=true;}});if(!found)return send(res,404,{message:'Appointment not found'});
+ }
  }else if(url==='/api/admin/banner'){
  if(typeof d.text!=='string'||d.text.length>180||typeof d.button!=='string'||d.button.length>35||d.link&&!safeLink(d.link))throw Error('Check banner text and link');
  if(d.image&&!safeLink(d.image))throw Error('Invalid image URL');
- store.change(db=>db.banner={enabled:!!d.enabled,text:d.text,button:d.button,link:d.link||'',image:d.image||''});
+ const value={enabled:!!d.enabled,text:d.text,button:d.button,link:d.link||'',image:d.image||''};
+ if(supabase.configured())await supabase.upsert('site_settings',{key:'banner',value,updated_at:new Date().toISOString()},'key');
+ else store.change(db=>db.banner=value);
  }else if(url==='/api/admin/tip'){
  if(typeof d.title!=='string'||!d.title.trim()||d.title.length>140||typeof d.description!=='string'||d.description.length>1200||!safeLink(d.url)||!safeLink(d.image))throw Error('Check title, description and image/article URLs');
- store.change(db=>{const tip={id:d.id||crypto.randomUUID(),title:d.title,description:d.description,image:d.image,url:d.url,published:!!d.published};const i=db.tips.findIndex(t=>t.id===tip.id);if(i<0)db.tips.push(tip);else db.tips[i]=tip;});
+ const row={title:d.title,description:d.description,image:d.image,url:d.url,published:!!d.published};
+ if(supabase.configured()){if(d.id)await tipTable.update(d.id,row);else await tipTable.insert(row);}
+ else store.change(db=>{const tip={id:d.id||crypto.randomUUID(),...row};const i=db.tips.findIndex(t=>t.id===tip.id);if(i<0)db.tips.push(tip);else db.tips[i]=tip;});
  }else if(url==='/api/admin/blog'){
  if(!supabase.configured())throw Error('Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_KEY.');
  if(typeof d.title!=='string'||!d.title.trim()||d.title.length>140)throw Error('Check the title.');
